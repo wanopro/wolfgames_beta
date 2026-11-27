@@ -1,5 +1,21 @@
 package com.wolfgames.app.games
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import com.wolfgames.app.ui.Ctx
 import com.wolfgames.app.ui.text
 import kotlin.math.PI
@@ -42,3 +58,37 @@ internal fun Ctx.resultCard(w: Float, h: Float, v: Float, title: String, line: S
 }
 
 internal const val V20_PI = PI.toFloat()
+
+/** Anim18 과 같지만 누른 채로 움직이기(onMove x,y,w,h)와 손 떼기·취소(onUp t)도 받음 */
+@Composable
+internal fun AnimPtr(
+    key: Any,
+    onDown: (Float, Float, Float, Float, Float) -> Unit,
+    onMove: (Float, Float, Float, Float) -> Unit,
+    onUp: (Float) -> Unit = {},
+    draw: (Ctx, Float, Float, Float) -> Unit,
+) {
+    val density = LocalDensity.current.density
+    val t0 = remember(key) { System.nanoTime() }
+    val now = { (System.nanoTime() - t0) / 1e9f }
+    var tick by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(key) { while (true) withFrameNanos { tick = it } }
+    Canvas(Modifier.fillMaxSize().pointerInput(key) {
+        awaitPointerEventScope {
+            while (true) {
+                val ev = awaitPointerEvent()
+                for (ch in ev.changes) {
+                    val x = ch.position.x / density; val y = ch.position.y / density
+                    val w = size.width / density; val h = size.height / density
+                    if (ch.changedToDown()) { onDown(x, y, now(), w, h); ch.consume() }
+                    else if (ch.changedToUp() || (ch.previousPressed && !ch.pressed)) { onUp(now()); ch.consume() }
+                    else if (ch.pressed) { onMove(x, y, w, h); ch.consume() }
+                }
+            }
+        }
+    }) {
+        tick.let { }
+        val w = size.width / density; val h = size.height / density
+        drawIntoCanvas { cc -> val c = Ctx(cc.nativeCanvas, density); draw(c, w, h, now()); c.finish() }
+    }
+}

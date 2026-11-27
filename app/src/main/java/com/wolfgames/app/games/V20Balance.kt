@@ -5,24 +5,13 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.input.pointer.changedToDown
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import com.wolfgames.app.i18n.LocalStrings
 import com.wolfgames.app.i18n.Strings
 import com.wolfgames.app.ui.Ctx
@@ -42,10 +31,10 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 // ===================== ⚖️ 늑대 균형 잡기 (웹 games-v20.js balance 와 같음) =====================
-// 기울기 센서(없으면 손가락)로 접시를 기울여 늑대를 위에. 한 사람 6초 → "넘겨!" 1.6초 → 다음 사람. 갈수록 접시 작아지고 바람
+// 기울기 센서(없으면 손가락)로 접시를 기울여 늑대를 위에. 한 사람 6초 → "넘겨!" 3초 (늑대 멈춤) → 다음 사람. 갈수록 접시 작아지고 바람 세짐
 
 private const val BB_HOLD = 6f
-private const val BB_PASS = 1.6f
+private const val BB_PASS = 3f
 private const val BB_ANG = (PI * 2).toFloat() // 진짜 한 바퀴 (방향 계산용)
 
 @Composable
@@ -76,39 +65,7 @@ fun BalanceScreen(onBack: () -> Unit) {
             if (sm != null && sensor != null) sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
             onDispose { sm?.unregisterListener(listener) }
         }
-        AnimBB(g, onDown = { x, y, t, w, h -> g.finger(x, y, w, h); g.down(t) }, onMove = { x, y, w, h -> g.finger(x, y, w, h) }) { c, w, h, t -> g.draw(c, w, h, t, s) }
-    }
-}
-
-/** Anim18 과 같지만 누른 채로 움직이는 것도 받음 */
-@Composable
-private fun AnimBB(
-    key: Any,
-    onDown: (Float, Float, Float, Float, Float) -> Unit,
-    onMove: (Float, Float, Float, Float) -> Unit,
-    draw: (Ctx, Float, Float, Float) -> Unit,
-) {
-    val density = LocalDensity.current.density
-    val t0 = remember(key) { System.nanoTime() }
-    val now = { (System.nanoTime() - t0) / 1e9f }
-    var tick by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(key) { while (true) withFrameNanos { tick = it } }
-    Canvas(Modifier.fillMaxSize().pointerInput(key) {
-        awaitPointerEventScope {
-            while (true) {
-                val ev = awaitPointerEvent()
-                for (ch in ev.changes) {
-                    val x = ch.position.x / density; val y = ch.position.y / density
-                    val w = size.width / density; val h = size.height / density
-                    if (ch.changedToDown()) { onDown(x, y, now(), w, h); ch.consume() }
-                    else if (ch.pressed) { onMove(x, y, w, h); ch.consume() }
-                }
-            }
-        }
-    }) {
-        tick.let { }
-        val w = size.width / density; val h = size.height / density
-        drawIntoCanvas { cc -> val c = Ctx(cc.nativeCanvas, density); draw(c, w, h, now()); c.finish() }
+        AnimPtr(g, onDown = { x, y, t, w, h -> g.finger(x, y, w, h); g.down(t) }, onMove = { x, y, w, h -> g.finger(x, y, w, h) }) { c, w, h, t -> g.draw(c, w, h, t, s) }
     }
 }
 
@@ -121,16 +78,16 @@ private class BalanceGame(val P: Int, val vibe: Vibe) {
     @Volatile var sensor = false
     var fingerX = 0f; var fingerY = 0f; var useFinger = false
 
-    // 상태
+    // 상태 (play = 실제로 버틴 시간, 넘기는 동안은 안 셈)
     var started = false
     var x = 0f; var y = 0f; var vx = 0f; var vy = 0f
-    var t0 = 0f; var cur = 0; var phaseT = 0f; var passing = false
+    var t0 = 0f; var play = 0f; var cur = 0; var phaseT = 0f; var passing = false; var lastCount = -1
     var dropped = false; var dropT = 0f; var dropA = 0f
-    var gust: Gust? = null; var nextGust = 7f; var lastT = 0f
+    var gust: Gust? = null; var nextGust = 3.5f; var lastT = 0f
 
     fun reset(t: Float) {
-        x = 0f; y = 0f; vx = 0f; vy = 0f; t0 = t; cur = 0; phaseT = t; passing = false
-        dropped = false; dropT = 0f; gust = null; nextGust = t + 7; lastT = t
+        x = 0f; y = 0f; vx = 0f; vy = 0f; t0 = t; play = 0f; cur = 0; phaseT = t; passing = false; lastCount = -1
+        dropped = false; dropT = 0f; gust = null; nextGust = 3.5f; lastT = t
     }
 
     fun finger(px: Float, py: Float, w: Float, h: Float) {
@@ -146,33 +103,37 @@ private class BalanceGame(val P: Int, val vibe: Vibe) {
     fun draw(c: Ctx, W: Float, H: Float, t: Float, s: Strings) {
         if (!started) { started = true; reset(t) }
         val dt = min(0.05f, t - lastT); lastT = t
-        val el = t - t0
+        if (!passing && !dropped) play += dt
+        val el = play
         val r0 = min(W, H - 160) * 0.42f
-        val pr = r0 * max(0.5f, 1 - el * 0.012f)
+        val pr = r0 * max(0.4f, 1 - el * 0.02f)
         val cx = W / 2; val cy = H * 0.52f
         if (!sensor && el > 1.2f) useFinger = true
         val tx = if (useFinger) fingerX else tiltX
         val ty = if (useFinger) fingerY else tiltY
 
-        // 물리
-        if (!dropped) {
-            var ax = tx * 330; var ay = ty * 330
-            if (t > nextGust && gust == null) { gust = Gust(Random.nextFloat() * BB_ANG, t, 260 + el * 6) }
+        // 물리 (바람은 실제로 버틴 시간 el 기준)
+        if (!dropped && !passing) {
+            var ax = tx * 460; var ay = ty * 460
+            if (el > nextGust && gust == null) { gust = Gust(Random.nextFloat() * BB_ANG, el, 320 + el * 10) }
             val gu = gust
             if (gu != null) {
-                val u = (t - gu.t) / 0.9f
-                if (u > 1) { gust = null; nextGust = t + max(2.5f, 6 - el * 0.06f) + Random.nextFloat() * 2 }
+                val u = (el - gu.t) / 0.9f
+                if (u > 1) { gust = null; nextGust = el + max(1.8f, 4.5f - el * 0.06f) + Random.nextFloat() * 1.5f }
                 else { val k = sin(u * PI.toFloat()); ax += cos(gu.a) * gu.f * k; ay += sin(gu.a) * gu.f * k }
             }
-            vx = (vx + ax * dt) * 0.975f; vy = (vy + ay * dt) * 0.975f; x += vx * dt; y += vy * dt
+            vx = (vx + ax * dt) * 0.986f; vy = (vy + ay * dt) * 0.986f; x += vx * dt; y += vy * dt
             if (hypot(x, y) > pr) {
                 dropped = true; dropT = t; dropA = atan2(y, x); vibe.strong()
                 Beep.tone(120f, 0.5f, 2, 0.2f); Beep.tone(70f, 0.6f, 2, 0.2f)
             }
             // 차례
             val ph = t - phaseT
-            if (!passing && ph > BB_HOLD) { passing = true; phaseT = t; vibe.tap(); Beep.tone(880f, 0.1f, 3, 0.18f) }
-            else if (passing && ph > BB_PASS) { passing = false; phaseT = t; cur = (cur + 1) % P; Beep.tone(660f, 0.08f, 3, 0.14f) }
+            if (!dropped && ph > BB_HOLD) { passing = true; phaseT = t; vx = 0f; vy = 0f; gust = null; lastCount = -1; vibe.tap(); Beep.tone(880f, 0.1f, 3, 0.18f) }
+        } else if (!dropped && passing) { // 넘기는 중: 늑대 멈춤
+            val ph = t - phaseT
+            if (ph > BB_PASS) { passing = false; phaseT = t; cur = (cur + 1) % P; vx = 0f; vy = 0f; nextGust = max(nextGust, el + 1.5f); Beep.tone(660f, 0.08f, 3, 0.14f); vibe.tap() }
+            else if (ph.toInt() != lastCount) { lastCount = ph.toInt(); Beep.tone(520f, 0.06f, 3, 0.1f) }
         }
         c.turnDots(W, P, cur, 30f)
 
@@ -194,7 +155,7 @@ private class BalanceGame(val P: Int, val vibe: Vibe) {
         // 바람
         val gw = gust
         if (gw != null) {
-            val u = (t - gw.t) / 0.9f
+            val u = (el - gw.t) / 0.9f
             c.save(); c.rotate(gw.a); c.globalAlpha = sin(u * PI.toFloat()).coerceIn(0f, 1f)
             for (i in -1..1) {
                 c.beginPath(); val yy = i * 26f; val xx = -pr * 1.1f + u * pr * 0.6f
@@ -223,8 +184,10 @@ private class BalanceGame(val P: Int, val vibe: Vibe) {
         } else if (passing) {
             val k = 1 + 0.15f * abs(sin(t * 8))
             val nx = (cur + 1) % P
-            c.text(s.bbPass, W / 2, H - 70, fs * 1.6f * k, "#FFD740")
+            val left = max(1, kotlin.math.ceil(BB_PASS - ph).toInt())
+            c.text(s.bbPass + " " + left, W / 2, H - 70, fs * 1.6f * k, "#FFD740")
             c.text("→ " + (nx + 1), W / 2, H - 36, fs, YB_COLS[nx])
+            c.text("⏸️", W / 2, H * 0.52f - pr - 24, 26f, "#fff")
         } else {
             c.text(s.bbHold(cur + 1), W / 2, H - 70, fs, YB_COLS[cur])
             // 남은 시간 막대
