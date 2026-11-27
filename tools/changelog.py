@@ -3,6 +3,40 @@
 # 각 항목: (이모지, 6개 언어 문장)
 
 CHANGELOG = [
+    dict(ver='2.0-beta', date='2026-11-27', items=[
+        ('🎰', dict(
+            ko='🎰 🍀 운빨게임에 늑대 슬롯머신 추가: 레버 당기면 그림 3개가 하나씩 멈춰요 — 💀 나오면 벌칙, 🐺 3개면 다 같이, 같은 그림 3개면 지목',
+            en='🎰 New 🍀 Luck game, Wolf Slots: pull the lever and 3 reels stop one by one — 💀 = penalty, 🐺🐺🐺 = everyone, three of a kind = pick someone',
+            ja='🎰 🍀 運ゲーに オオカミスロット 追加：レバーを引くと絵が3つ順番に止まる — 💀で罰ゲーム、🐺3つでみんな、同じ絵3つで指名',
+            zh='🎰 🍀 拼手气新增 狼老虎机：拉下拉杆3个图案依次停下 — 💀受罚，3个🐺大家一起，3个相同就指定一人',
+            th='🎰 เพิ่ม สล็อตหมาป่า ใน 🍀 เกมดวง: ดึงคันโยกแล้วรูป 3 ช่องหยุดทีละช่อง — 💀 โดนทำโทษ, 🐺 3 ตัว ทุกคน, รูปเหมือนกัน 3 อัน ชี้คน',
+            vi='🎰 Thêm Máy quay sói vào 🍀 Trò may rủi: kéo cần, 3 ô dừng lần lượt — 💀 bị phạt, 🐺 3 con cả nhóm, 3 hình giống nhau thì chỉ định',
+        )),
+        ('🧱', dict(
+            ko='🧱 ⚡ 순발력게임에 늑대 젠가 추가: 블록을 하나씩 빼서 맨 위에 — 빼면 뺄수록 흔들흔들, 무너뜨리면 벌칙',
+            en='🧱 New ⚡ Quick game, Wolf Jenga: pull blocks one by one onto the top — the more you pull the more it wobbles, topple it = penalty',
+            ja='🧱 ⚡ 反射神経ゲームに オオカミジェンガ 追加：ブロックを1つずつ抜いててっぺんへ — 抜くほどグラグラ、崩したら罰ゲーム',
+            zh='🧱 ⚡ 反应游戏新增 狼叠叠乐：一块块抽出积木放到最上面 — 抽得越多越晃，弄倒就受罚',
+            th='🧱 เพิ่ม เจงก้าหมาป่า ใน ⚡ เกมไหวพริบ: ดึงบล็อกทีละอันไปวางบนสุด — ยิ่งดึงยิ่งโยก ทำถล่มโดนทำโทษ',
+            vi='🧱 Thêm Jenga sói vào ⚡ Trò phản xạ: rút từng khối đặt lên đỉnh — càng rút càng lắc, làm đổ là bị phạt',
+        )),
+        ('⚖️', dict(
+            ko='⚖️ ⚡ 순발력게임에 늑대 균형 잡기 추가: 폰을 기울여서 늑대를 접시 위에 — "넘겨!" 뜨면 다음 사람, 떨어뜨리면 벌칙',
+            en='⚖️ New ⚡ Quick game, Wolf Balance: tilt the phone to keep the wolf on the plate — pass it on at "Pass!", drop it = penalty',
+            ja='⚖️ ⚡ 反射神経ゲームに オオカミバランス 追加：スマホを傾けてオオカミをお皿の上に —「次へ！」で次の人、落としたら罰ゲーム',
+            zh='⚖️ ⚡ 反应游戏新增 狼平衡：倾斜手机让狼留在盘子上 — 出现"传！"交给下一个人，掉下去就受罚',
+            th='⚖️ เพิ่ม ทรงตัวหมาป่า ใน ⚡ เกมไหวพริบ: เอียงมือถือให้หมาป่าอยู่บนจาน — ขึ้น "ส่งต่อ!" ให้คนถัดไป ทำตกโดนทำโทษ',
+            vi='⚖️ Thêm Giữ thăng bằng sói vào ⚡ Trò phản xạ: nghiêng máy giữ sói trên đĩa — hiện "Chuyền!" thì đưa người kế, làm rơi là bị phạt',
+        )),
+        ('🃏', dict(
+            ko='🃏 ⚔️ 대결게임에 늑대 짝 맞추기 추가: 카드 2장씩 뒤집어 같은 늑대 찾기 (2~6명, 4~10쌍) — 점수 제일 낮은 사람이 벌칙',
+            en='🃏 New ⚔️ Versus game, Wolf Memory: flip 2 cards to find matching wolves (2–6 players, 4–10 pairs) — lowest score gets the penalty',
+            ja='🃏 ⚔️ 対決ゲームに オオカミ神経衰弱 追加：カードを2枚めくって同じオオカミ探し（2〜6人、4〜10ペア）— 最低点の人が罰ゲーム',
+            zh='🃏 ⚔️ 对战游戏新增 狼狼配对：每次翻两张找一样的狼（2~6人，4~10对）— 分数最低的人受罚',
+            th='🃏 เพิ่ม จับคู่หมาป่า ใน ⚔️ เกมดวล: เปิดการ์ดทีละ 2 ใบหาหมาป่าที่เหมือนกัน (2–6 คน, 4–10 คู่) — แต้มน้อยสุดโดนทำโทษ',
+            vi='🃏 Thêm Lật hình sói vào ⚔️ Trò đối kháng: lật 2 lá tìm sói giống nhau (2–6 người, 4–10 cặp) — ít điểm nhất bị phạt',
+        )),
+    ]),
     dict(ver='1.9-beta', date='2026-11-07', items=[
         ('🎯', dict(
             ko='🎯 게임 문구를 \'벌칙\' · \'당첨\'으로 통일 · 이름을 "미니 게임 모음"으로 · 메인 아래에 작은 안내 문구 추가',
