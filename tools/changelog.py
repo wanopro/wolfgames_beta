@@ -13,12 +13,12 @@ CHANGELOG = [
             vi='🎰 Thêm Máy quay sói vào 🍀 Trò may rủi: kéo cần, 3 ô dừng lần lượt — 💀 bị phạt, 🐺 3 con cả nhóm, 3 hình giống nhau thì chỉ định',
         )),
         ('🧱', dict(
-            ko='🧱 ⚡ 순발력게임에 늑대 젠가 추가: 블록을 꾹 눌러 바깥으로 끌어서 빼기 — 블록이 위아래로 출렁여서 손가락도 점선 따라가야 해요, 빨리 빼거나 길에서 벗어나면 흔들림 게이지가 차고, 꽉 차면 와르르 벌칙',
-            en='🧱 New ⚡ Quick game, Wolf Jenga: press and drag blocks out — blocks bob up and down so your finger follows the dotted line; pull too fast or stray and the wobble gauge fills; full gauge = it falls, penalty',
-            ja='🧱 ⚡ 反射神経ゲームに オオカミジェンガ 追加：ブロックを押して外へ引き抜く — ブロックが上下に揺れるので指も点線に沿って、速すぎたり外れると揺れゲージが溜まり、満タンで崩壊・罰ゲーム',
-            zh='🧱 ⚡ 反应游戏新增 狼叠叠乐：按住积木往外拖 — 积木会上下起伏，手指要沿虚线走，拖太快或偏离，摇晃计量条就会上涨，满了就倒，受罚',
-            th='🧱 เพิ่ม เจงก้าหมาป่า ใน ⚡ เกมไหวพริบ: กดบล็อกแล้วลากออก — บล็อกขยับขึ้นลง นิ้วต้องตามเส้นประ ลากเร็วหรือหลุดเส้น เกจโยกจะเพิ่ม เกจเต็มหอถล่ม โดนทำโทษ',
-            vi='🧱 Thêm Jenga sói vào ⚡ Trò phản xạ: giữ và kéo khối ra — khối nhấp nhô nên ngón tay phải theo đường chấm, kéo nhanh hoặc lệch thì thanh lắc tăng, đầy là đổ, bị phạt',
+            ko='🧱 ⚡ 순발력게임에 늑대 젠가 추가: 블록을 꾹 눌러 바깥으로 끌어서 빼기 — 빨리 빼거나 빼는 중에 손이 위아래로 흔들리면 흔들림 게이지가 차고, 꽉 차면 와르르 벌칙',
+            en='🧱 New ⚡ Quick game, Wolf Jenga: press and drag blocks out — pull too fast or let your finger drift up or down and the wobble gauge fills; full gauge = it falls, penalty',
+            ja='🧱 ⚡ 反射神経ゲームに オオカミジェンガ 追加：ブロックを押して外へ引き抜く — 速すぎたり指が上下にぶれると揺れゲージが溜まり、満タンで崩壊・罰ゲーム',
+            zh='🧱 ⚡ 反应游戏新增 狼叠叠乐：按住积木往外拖 — 拖太快或手指上下晃，摇晃计量条就会上涨，满了就倒，受罚',
+            th='🧱 เพิ่ม เจงก้าหมาป่า ใน ⚡ เกมไหวพริบ: กดบล็อกแล้วลากออก — ลากเร็วหรือนิ้วขยับขึ้นลง เกจโยกจะเพิ่ม เกจเต็มหอถล่ม โดนทำโทษ',
+            vi='🧱 Thêm Jenga sói vào ⚡ Trò phản xạ: giữ và kéo khối ra — kéo nhanh hoặc ngón tay lệch lên xuống thì thanh lắc tăng, đầy là đổ, bị phạt',
         )),
         ('⚖️', dict(
             ko='⚖️ ⚡ 순발력게임에 늑대 균형 잡기 추가: 폰을 기울여서 늑대를 접시 위에 — 6초 버티면 "넘겨!" (3초 동안 늑대 멈춤), 넘길 때마다 🔥 Lv 업 (접시 작고 미끄럽게·바람 세고 계속 밀기), 떨어뜨리면 벌칙',
