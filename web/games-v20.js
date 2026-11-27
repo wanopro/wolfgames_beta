@@ -124,15 +124,15 @@ export function slotMachine(root, back) {
 }
 
 // ===================== 🧱 늑대 젠가 =====================
-// 12층 × 3칸. 블록을 꾹 누르고 바깥으로 끌어서 빼기 (가운데 블록은 처음 끄는 쪽으로).
+// 12층 × 2칸 (2026-11-27 사용자: 가운데 줄 빼기는 어색 → 2줄). 블록을 꾹 누르고 바깥으로(왼쪽 블록은 왼쪽, 오른쪽은 오른쪽) 끌어서 빼기.
 // 빨리 끌수록 흔들림 게이지가 참 (위험한 블록일수록 더 빨리). 블록마다 걸리는 곳(삐걱)이 1~2군데 — 거기선 아주 천천히.
 // 게이지가 꽉 차면 와르르. 끝까지 빼면 맨 위로 → 다음 사람. 중간에 손 떼면 블록이 다시 들어감 (같은 사람이 다시)
-export const JG_LAYERS = 12, JG_VSAFE = 1.6, JG_VSNAG = 0.35;
-/** 위험도: danger(게이지 차는 배율), lethal(가장자리 하나만 남거나 층이 비면 반쯤 빼는 순간 무너짐) */
+export const JG_LAYERS = 12, JG_W = 2, JG_VSAFE = 1.6, JG_VSNAG = 0.35;
+/** 위험도: danger(게이지 차는 배율), lethal(층이 비면 반쯤 빼는 순간 무너짐) */
 export function jgDanger(layers, li, k, pulls) {
   const L = layers[li].slice(); L[k] = 0; const n = L.reduce((a, b) => a + b, 0);
-  const lethal = n === 0 || (n === 1 && !L[1]);
-  return { lethal, danger: 1 + pulls * 0.06 + (k !== 1 ? 0.35 : 0) + (n === 1 ? 0.6 : 0) + (li < 3 ? 0.25 : 0) };
+  const lethal = n === 0;
+  return { lethal, danger: 1.3 + pulls * 0.06 + (li < 3 ? 0.25 : 0) };
 }
 export function jgCanPull(layers, li) { const topFull = layers[layers.length - 1].every((b) => b); const maxLi = layers.length - (topFull ? 2 : 3); return li <= maxLi; }
 export function jenga(root, back) {
@@ -140,11 +140,11 @@ export function jenga(root, back) {
   const setup = () => { if (cv) { cv.stop(); cv = null; } root.replaceChildren(top(s.jgTitle, back), h('div', { class: 'body' }, setupPanel(s.jgDesc, play, stepper(s.players, P, 1, 8, (v) => { P = v; save('wg-jg-n', v); })))); };
   const play = () => {
     const g = {};
-    const reset = () => Object.assign(g, { layers: Array.from({ length: JG_LAYERS }, () => [1, 1, 1]), cur: 0, pulls: 0, stress: 0, grab: null, back: null, fly: null, fallT: 0, debris: [], now: 0, lastT: 0, creakT: -9 });
+    const reset = () => Object.assign(g, { layers: Array.from({ length: JG_LAYERS }, () => [1, 1]), cur: 0, pulls: 0, stress: 0, grab: null, back: null, fly: null, fallT: 0, debris: [], now: 0, lastT: 0, creakT: -9 });
     reset();
     const geo = (W, H) => {
-      const n = g.layers.length + 1, bh = Math.min(30, (H * 0.66) / n), bw = Math.min(W * 0.2, 86, bh * 2.9), baseY = H - 64, cx = W / 2;
-      return { bh, bw, baseY, cx, rect: (li, k) => ({ x: cx + (k - 1.5) * bw, y: baseY - (li + 1) * bh, w: bw, h: bh }) };
+      const n = g.layers.length + 1, bh = Math.min(30, (H * 0.66) / n), bw = Math.min(W * 0.3, 130, bh * 4.4), baseY = H - 64, cx = W / 2;
+      return { bh, bw, baseY, cx, rect: (li, k) => ({ x: cx + (k - 1) * bw, y: baseY - (li + 1) * bh, w: bw, h: bh }) };
     };
     const blockDraw = (c, x, y, w, hh, li, k, alpha = 1, hot = 0) => {
       c.globalAlpha = alpha;
@@ -158,7 +158,7 @@ export function jenga(root, back) {
     const collapse = (t, G, li) => {
       g.fallT = t; g.fallLi = li; g.loser = g.cur; vibe.strong(); tone(70, 0.9, 'sawtooth', 0.24);
       const topY = G.baseY - g.layers.length * G.bh;
-      for (let l = li; l < g.layers.length; l++) for (let k = 0; k < 3; k++) if (g.layers[l][k]) { const r = G.rect(l, k), off = g.grab && g.grab.li === l && g.grab.k === k ? g.grab.dir * g.grab.p * G.bw : 0; g.debris.push({ x: r.x + off, y: r.y, vx: (Math.random() - 0.5) * 260 + (l - li) * (Math.random() < 0.5 ? -12 : 12), vy: -Math.random() * 160, vr: (Math.random() - 0.5) * 8, li: l, k }); }
+      for (let l = li; l < g.layers.length; l++) for (let k = 0; k < 2; k++) if (g.layers[l][k]) { const r = G.rect(l, k), off = g.grab && g.grab.li === l && g.grab.k === k ? g.grab.dir * g.grab.p * G.bw : 0; g.debris.push({ x: r.x + off, y: r.y, vx: (Math.random() - 0.5) * 260 + (l - li) * (Math.random() < 0.5 ? -12 : 12), vy: -Math.random() * 160, vr: (Math.random() - 0.5) * 8, li: l, k }); }
       g.wolf = { x: G.cx, y: topY - G.bh * 1.25, vx: (Math.random() - 0.5) * 200, vy: -260 };
       g.layers = g.layers.slice(0, li); g.grab = null; g.back = null;
     };
@@ -179,17 +179,17 @@ export function jenga(root, back) {
         if (g.stress >= 1) collapse(t, G, gr.li);
         else if (gr.p >= 1) { // 다 뺐다 → 맨 위로
           const after = g.layers.map((l) => l.slice()); after[gr.li][gr.k] = 0;
-          let toLi = after.length - 1; if (after[toLi].every((b) => b)) { after.push([0, 0, 0]); toLi++; }
+          let toLi = after.length - 1; if (after[toLi].every((b) => b)) { after.push([0, 0]); toLi++; }
           const toK = after[toLi].indexOf(0);
           g.fly = { li: gr.li, k: gr.k, dir: gr.dir, toLi, toK, t, after }; g.grab = null; g.pulls++; tone(660, 0.08, 'triangle', 0.14); vibe.tap();
         }
       } else if (!g.fallT) g.stress = Math.max(0, g.stress - 0.3 * dt);
       // 바닥
-      c.fillStyle = '#3E3E52'; c.beginPath(); c.roundRect(G.cx - G.bw * 2.2, G.baseY, G.bw * 4.4, 14, 7); c.fill();
+      c.fillStyle = '#3E3E52'; c.beginPath(); c.roundRect(G.cx - G.bw * 1.5, G.baseY, G.bw * 3, 14, 7); c.fill();
       // 탑 (게이지만큼 흔들)
       const st = g.stress, sway = g.fallT ? 0 : Math.pow(st, 1.5) * 0.07 * Math.sin(t * 14) + (snag && g.grab ? Math.sin(t * 60) * 0.004 : 0);
       c.save(); c.translate(G.cx, G.baseY); c.rotate(sway); c.translate(-G.cx, -G.baseY);
-      for (let li = 0; li < g.layers.length; li++) for (let k = 0; k < 3; k++) {
+      for (let li = 0; li < g.layers.length; li++) for (let k = 0; k < 2; k++) {
         if (!g.layers[li][k]) continue;
         const r = G.rect(li, k);
         if (g.grab && g.grab.li === li && g.grab.k === k) { blockDraw(c, r.x + g.grab.dir * g.grab.p * G.bw * 1.05, r.y + (snag ? Math.sin(t * 70) * 1.2 : 0), r.w, r.h, li, k, 1, 1); continue; }
@@ -221,14 +221,14 @@ export function jenga(root, back) {
       if (g.fallT) { if (t - g.fallT > 2) { reset(); vibe.tap(); } return; }
       if (g.fly || g.grab) return;
       const G = geo(W, H);
-      for (let li = g.layers.length - 1; li >= 0; li--) for (let k = 0; k < 3; k++) {
+      for (let li = g.layers.length - 1; li >= 0; li--) for (let k = 0; k < 2; k++) {
         if (!g.layers[li][k]) continue; const r = G.rect(li, k);
         if (x >= r.x && x <= r.x + r.w && y >= r.y - 3 && y <= r.y + r.h + 3) {
           if (!jgCanPull(g.layers, li)) { tone(200, 0.08, 'square', 0.1); vibe.tap(); return; }
           if (g.back && g.back.li === li && g.back.k === k) g.back = null;
           const d = jgDanger(g.layers, li, k, g.pulls), nS = Math.random() < 0.5 ? 1 : 2, snags = [];
           for (let i = 0; i < nS; i++) snags.push(0.18 + Math.random() * 0.62);
-          g.grab = { li, k, dir: k === 0 ? -1 : k === 2 ? 1 : 0, x0: x, p: 0, pPrev: 0, danger: d.danger, lethal: d.lethal, snags, hit: [0, 0], bw: G.bw };
+          g.grab = { li, k, dir: k === 0 ? -1 : 1, x0: x, p: 0, pPrev: 0, danger: d.danger, lethal: d.lethal, snags, hit: [0, 0], bw: G.bw };
           vibe.tap(); tone(520, 0.05, 'triangle', 0.1);
           return;
         }

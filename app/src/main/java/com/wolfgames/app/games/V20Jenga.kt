@@ -31,13 +31,13 @@ private const val JG_LAYERS = 12
 private const val JG_VSAFE = 1.6f
 private const val JG_VSNAG = 0.35f
 
-/** 위험도: danger(게이지 차는 배율), lethal(가장자리 하나만 남거나 층이 비면 반쯤 빼는 순간 무너짐) */
+/** 위험도: danger(게이지 차는 배율), lethal(층이 비면 반쯤 빼는 순간 무너짐) — 2026-11-27 한 층 2칸으로 */
 private class JgDanger(val lethal: Boolean, val danger: Float)
 
 private fun jgDanger(layers: List<IntArray>, li: Int, k: Int, pulls: Int): JgDanger {
     val l = layers[li].copyOf(); l[k] = 0; val n = l.sum()
-    val lethal = n == 0 || (n == 1 && l[1] == 0)
-    return JgDanger(lethal, 1 + pulls * 0.06f + (if (k != 1) 0.35f else 0f) + (if (n == 1) 0.6f else 0f) + (if (li < 3) 0.25f else 0f))
+    val lethal = n == 0
+    return JgDanger(lethal, 1.3f + pulls * 0.06f + (if (li < 3) 0.25f else 0f))
 }
 
 private fun jgCanPull(layers: List<IntArray>, li: Int): Boolean {
@@ -49,7 +49,7 @@ private fun jgCanPull(layers: List<IntArray>, li: Int): Boolean {
 private class JgRect(val x: Float, val y: Float, val w: Float, val h: Float)
 
 private class JgGeo(val bh: Float, val bw: Float, val baseY: Float, val cx: Float) {
-    fun rect(li: Int, k: Int) = JgRect(cx + (k - 1.5f) * bw, baseY - (li + 1) * bh, bw, bh)
+    fun rect(li: Int, k: Int) = JgRect(cx + (k - 1f) * bw, baseY - (li + 1) * bh, bw, bh)
 }
 
 /** 잡고 끄는 중인 블록. dir 0 = 가운데 블록이 아직 방향 안 정함 */
@@ -79,12 +79,12 @@ private class JengaGame(val players: Int, val vibe: Vibe) {
     init { reset() }
 
     fun reset() {
-        layers = List(JG_LAYERS) { intArrayOf(1, 1, 1) }; cur = 0; pulls = 0; stress = 0f
+        layers = List(JG_LAYERS) { intArrayOf(1, 1) }; cur = 0; pulls = 0; stress = 0f
         grab = null; back = null; fly = null; fallT = 0f; debris.clear(); wolf = null; lastT = 0f; creakT = -9f
     }
 
     fun geo(w: Float, h: Float): JgGeo {
-        val n = layers.size + 1; val bh = min(30f, (h * 0.66f) / n); val bw = min(min(w * 0.2f, 86f), bh * 2.9f)
+        val n = layers.size + 1; val bh = min(30f, (h * 0.66f) / n); val bw = min(min(w * 0.3f, 130f), bh * 4.4f)
         return JgGeo(bh, bw, h - 64, w / 2)
     }
 
@@ -104,7 +104,7 @@ private class JengaGame(val players: Int, val vibe: Vibe) {
     private fun collapse(t: Float, g: JgGeo, li: Int) {
         fallT = t; loser = cur; vibe.strong(); Beep.tone(70f, 0.9f, 2, 0.24f)
         val topY = g.baseY - layers.size * g.bh; val gr = grab
-        for (l in li until layers.size) for (k in 0 until 3) if (layers[l][k] != 0) {
+        for (l in li until layers.size) for (k in 0 until 2) if (layers[l][k] != 0) {
             val r = g.rect(l, k)
             val off = if (gr != null && gr.li == l && gr.k == k) gr.dir * gr.p * g.bw else 0f
             debris.add(JgDebris(r.x + off, r.y, (Random.nextFloat() - 0.5f) * 260 + (l - li) * (if (Random.nextFloat() < 0.5f) -12 else 12), -Random.nextFloat() * 160, (Random.nextFloat() - 0.5f) * 8, l, k))
@@ -132,18 +132,18 @@ private class JengaGame(val players: Int, val vibe: Vibe) {
             if (stress >= 1f) collapse(t, g, gr.li)
             else if (gr.p >= 1f) { // 다 뺐다 → 맨 위로
                 val after = ArrayList<IntArray>(layers.map { it.copyOf() }); after[gr.li][gr.k] = 0
-                var toLi = after.size - 1; if (after[toLi].all { it != 0 }) { after.add(intArrayOf(0, 0, 0)); toLi++ }
+                var toLi = after.size - 1; if (after[toLi].all { it != 0 }) { after.add(intArrayOf(0, 0)); toLi++ }
                 val toK = after[toLi].indexOf(0)
                 fly = JgFly(gr.li, gr.k, gr.dir, toLi, toK, t, after); grab = null; pulls++; Beep.tone(660f, 0.08f, 3, 0.14f); vibe.tap()
             }
         } else if (fallT == 0f) stress = max(0f, stress - 0.3f * dt)
         // 바닥
-        c.fillStyle = "#3E3E52"; c.beginPath(); c.roundRect(g.cx - g.bw * 2.2f, g.baseY, g.bw * 4.4f, 14f, 7f); c.fill()
+        c.fillStyle = "#3E3E52"; c.beginPath(); c.roundRect(g.cx - g.bw * 1.5f, g.baseY, g.bw * 3f, 14f, 7f); c.fill()
         // 탑 (게이지만큼 흔들)
         val st = stress; val gb = grab; val fy = fly
         val sway = if (fallT != 0f) 0f else st.pow(1.5f) * 0.07f * sin(t * 14) + (if (snag && gb != null) sin(t * 60) * 0.004f else 0f)
         c.save(); c.translate(g.cx, g.baseY); c.rotate(sway); c.translate(-g.cx, -g.baseY)
-        for (li in layers.indices) for (k in 0 until 3) {
+        for (li in layers.indices) for (k in 0 until 2) {
             if (layers[li][k] == 0) continue
             val r = g.rect(li, k)
             if (gb != null && gb.li == li && gb.k == k) { c.blockDraw(r.x + gb.dir * gb.p * g.bw * 1.05f, r.y + (if (snag) sin(t * 70) * 1.2f else 0f), r.w, r.h, li, true); continue }
@@ -201,7 +201,7 @@ private class JengaGame(val players: Int, val vibe: Vibe) {
         if (fallT != 0f) { if (t - fallT > 2f) { reset(); vibe.tap() }; return }
         if (fly != null || grab != null) return
         val g = geo(w, h)
-        for (li in layers.size - 1 downTo 0) for (k in 0 until 3) {
+        for (li in layers.size - 1 downTo 0) for (k in 0 until 2) {
             if (layers[li][k] == 0) continue
             val r = g.rect(li, k)
             if (x >= r.x && x <= r.x + r.w && y >= r.y - 3 && y <= r.y + r.h + 3) {
@@ -209,7 +209,7 @@ private class JengaGame(val players: Int, val vibe: Vibe) {
                 val bk = back; if (bk != null && bk.li == li && bk.k == k) back = null
                 val d = jgDanger(layers, li, k, pulls); val nS = if (Random.nextFloat() < 0.5f) 1 else 2
                 val snags = FloatArray(nS) { 0.18f + Random.nextFloat() * 0.62f }
-                grab = JgGrab(li, k, if (k == 0) -1 else if (k == 2) 1 else 0, x, d.danger, d.lethal, snags, g.bw)
+                grab = JgGrab(li, k, if (k == 0) -1 else 1, x, d.danger, d.lethal, snags, g.bw)
                 vibe.tap(); Beep.tone(520f, 0.05f, 3, 0.1f)
                 return
             }
