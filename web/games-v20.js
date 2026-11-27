@@ -127,13 +127,15 @@ export function slotMachine(root, back) {
 // 12층 × 2칸 (2026-11-27 사용자: 가운데 줄 빼기는 어색 → 2줄). 블록을 꾹 누르고 바깥으로(왼쪽 블록은 왼쪽, 오른쪽은 오른쪽) 끌어서 빼기.
 // 빨리 끌수록 흔들림 게이지가 참 (위험한 블록일수록 더 빨리). 블록마다 걸리는 곳(삐걱)이 1~2군데 — 거기선 아주 천천히.
 // 게이지가 꽉 차면 와르르. 끝까지 빼면 맨 위로 → 다음 사람. 중간에 손 떼면 블록이 다시 들어감 (같은 사람이 다시)
-export const JG_LAYERS = 12, JG_W = 2, JG_VSAFE = 1.6, JG_VSNAG = 0.35;
+export const JG_LAYERS = 12, JG_W = 2, JG_VSAFE = 1.35, JG_VSNAG = 0.35;
 /** 위험도: danger(게이지 차는 배율), lethal(층이 비면 반쯤 빼는 순간 무너짐) */
 export function jgDanger(layers, li, k, pulls) {
   const L = layers[li].slice(); L[k] = 0; const n = L.reduce((a, b) => a + b, 0);
   const lethal = n === 0;
   return { lethal, danger: 1.3 + pulls * 0.06 + (li < 3 ? 0.25 : 0) };
 }
+/** 끌 때 블록이 위아래로 움직이는 길 (시작점 0). 손가락도 같은 높이로 따라가야 함 */
+export function jgPath(gr, p) { return gr.amp * (Math.sin(p * gr.freq * TAU + gr.ph) - Math.sin(gr.ph)); }
 export function jgCanPull(layers, li) { const topFull = layers[layers.length - 1].every((b) => b); const maxLi = layers.length - (topFull ? 2 : 3); return li <= maxLi; }
 export function jenga(root, back) {
   const s = S(); let cv = null, P = pref('wg-jg-n', 4, 1, 8);
@@ -142,6 +144,7 @@ export function jenga(root, back) {
     const g = {};
     const reset = () => Object.assign(g, { layers: Array.from({ length: JG_LAYERS }, () => [1, 1]), cur: 0, pulls: 0, stress: 0, grab: null, back: null, fly: null, fallT: 0, debris: [], now: 0, lastT: 0, creakT: -9 });
     reset();
+    if (location.search.includes('debug')) window._jg = g; // 테스트용
     const geo = (W, H) => {
       const n = g.layers.length + 1, bh = Math.min(30, (H * 0.66) / n), bw = Math.min(W * 0.3, 130, bh * 4.4), baseY = H - 64, cx = W / 2;
       return { bh, bw, baseY, cx, rect: (li, k) => ({ x: cx + (k - 1) * bw, y: baseY - (li + 1) * bh, w: bw, h: bh }) };
@@ -174,7 +177,10 @@ export function jenga(root, back) {
         g.stress += over * 0.55 * gr.danger * dt * 1.6;
         if (snag && over > 0 && !gr.hit[gr.snags.findIndex((sn) => Math.abs(gr.p - sn) < 0.06)]) { gr.hit[gr.snags.findIndex((sn) => Math.abs(gr.p - sn) < 0.06)] = 1; g.stress += 0.12 * gr.danger; g.creakT = t; tone(180, 0.15, 'sawtooth', 0.12); vibe.tap(); }
         if (snag && t - g.creakT > 0.25 && v > 0.05) { g.creakT = t; tone(240 + Math.random() * 60, 0.06, 'square', 0.06); }
-        if (v < 0.2) g.stress = Math.max(0, g.stress - 0.18 * dt);
+        // 위아래: 손가락 높이가 블록 길에서 벗어나면 게이지 참
+        const tol = G.bh * 0.55, err = Math.abs((gr.fy - gr.y0) - jgPath(gr, gr.p)); gr.off = err > tol;
+        if (gr.off) { g.stress += Math.min(2.5, err / tol - 1 + 0.4) * 0.5 * gr.danger * dt; if (t - g.creakT > 0.3) { g.creakT = t; tone(150 + Math.random() * 40, 0.06, 'square', 0.07); } }
+        else if (v < 0.2) g.stress = Math.max(0, g.stress - 0.18 * dt);
         if (gr.lethal && gr.p > 0.55) g.stress = 1;
         if (g.stress >= 1) collapse(t, G, gr.li);
         else if (gr.p >= 1) { // 다 뺐다 → 맨 위로
@@ -188,11 +194,12 @@ export function jenga(root, back) {
       c.fillStyle = '#3E3E52'; c.beginPath(); c.roundRect(G.cx - G.bw * 1.5, G.baseY, G.bw * 3, 14, 7); c.fill();
       // 탑 (게이지만큼 흔들)
       const st = g.stress, sway = g.fallT ? 0 : Math.pow(st, 1.5) * 0.07 * Math.sin(t * 14) + (snag && g.grab ? Math.sin(t * 60) * 0.004 : 0);
-      c.save(); c.translate(G.cx, G.baseY); c.rotate(sway); c.translate(-G.cx, -G.baseY);
+      const bob = g.fallT ? 0 : Math.pow(st, 1.5) * 4 * Math.sin(t * 23) + (g.grab && g.grab.off ? Math.sin(t * 50) * 1.5 : 0);
+      c.save(); c.translate(G.cx, G.baseY + bob); c.rotate(sway); c.translate(-G.cx, -G.baseY);
       for (let li = 0; li < g.layers.length; li++) for (let k = 0; k < 2; k++) {
         if (!g.layers[li][k]) continue;
         const r = G.rect(li, k);
-        if (g.grab && g.grab.li === li && g.grab.k === k) { blockDraw(c, r.x + g.grab.dir * g.grab.p * G.bw * 1.05, r.y + (snag ? Math.sin(t * 70) * 1.2 : 0), r.w, r.h, li, k, 1, 1); continue; }
+        if (g.grab && g.grab.li === li && g.grab.k === k) { blockDraw(c, r.x + g.grab.dir * g.grab.p * G.bw * 1.05, r.y + jgPath(g.grab, g.grab.p) + (snag ? Math.sin(t * 70) * 1.2 : 0), r.w, r.h, li, k, 1, 1); continue; }
         if (g.fly && g.fly.li === li && g.fly.k === k) continue;
         if (g.back && g.back.li === li && g.back.k === k) { const u = Math.min(1, (t - g.back.t) / 0.25), pp = g.back.p0 * (1 - easeOut(u)); blockDraw(c, r.x + g.back.dir * pp * G.bw * 1.05, r.y, r.w, r.h, li, k); if (u >= 1) g.back = null; continue; }
         blockDraw(c, r.x, r.y, r.w, r.h, li, k);
@@ -200,6 +207,15 @@ export function jenga(root, back) {
       const topY = G.baseY - g.layers.length * G.bh;
       if (!g.fallT) yWolf(c, G.cx, topY - G.bh * 1.25, G.bh * 1.1, st > 0.5 ? 0.6 : 0, st > 0.5 ? -1 : 1, t);
       c.restore();
+      // 위아래 길 (점선) + 손가락 높이 점
+      if (g.grab && !g.fallT) {
+        const gr2 = g.grab, r = G.rect(gr2.li, gr2.k), cy0 = r.y + r.h / 2 + bob, cxs = r.x + r.w / 2, L = G.bw * 1.05;
+        c.save(); c.setLineDash([5, 6]); c.lineWidth = 2.5; c.strokeStyle = 'rgba(255,215,64,.55)'; c.beginPath();
+        for (let i = 0; i <= 24; i++) { const q = gr2.p + (1 - gr2.p) * i / 24, xx = cxs + gr2.dir * q * L + gr2.dir * r.w * 0.55, yy = cy0 + jgPath(gr2, q); i ? c.lineTo(xx, yy) : c.moveTo(xx, yy); }
+        c.stroke(); c.restore();
+        const fx = cxs + gr2.dir * gr2.p * L, fyy = cy0 + (gr2.fy - gr2.y0);
+        c.beginPath(); c.arc(fx, fyy, 7, 0, TAU); c.fillStyle = gr2.off ? '#FF5A6E' : '#69F0AE'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke();
+      }
       // 삐걱 표시 (지그재그)
       if (g.grab && snag) { const r = G.rect(g.grab.li, g.grab.k), x = r.x + r.w / 2 + g.grab.dir * (g.grab.p * G.bw * 1.05 + r.w * 0.6); c.strokeStyle = '#FFD740'; c.lineWidth = 3; for (const d of [-1, 1]) { c.beginPath(); for (let i = 0; i < 4; i++) c.lineTo(x + g.grab.dir * i * 6, r.y + r.h / 2 + d * (8 + (i % 2) * 6)); c.stroke(); } }
       // 위로 올라가는 블록
@@ -216,7 +232,7 @@ export function jenga(root, back) {
         const w = g.wolf; c.save(); c.translate(w.x + w.vx * u, Math.min(G.baseY - G.bh * 1.2, w.y + w.vy * u + 0.5 * gy * u * u)); c.rotate(u * 6); yWolf(c, 0, 0, G.bh * 1.1, 1, -1, t); c.restore();
         if (u > 0.9) resultCard(c, W, H, u - 0.9, '💥 ' + s.shotWord, s.ybShotN(String(g.loser + 1)), '#FF5A6E', H * 0.36);
         if (u > 2) txt(c, s.playAgain, W / 2, H - 22, 15, '#9A9AB0', 700);
-      } else if (!g.grab && !g.fly) txt(c, s.turnN(g.cur + 1) + ' 👆 ⇄', W / 2, H - 24, Math.min(18, W / 20), YB_COLS[g.cur]);
+      } else if (!g.grab && !g.fly) txt(c, s.turnN(g.cur + 1) + ' 👆 ⇄ ↕', W / 2, H - 24, Math.min(18, W / 20), YB_COLS[g.cur]);
     }, (x, y, t, W, H) => {
       if (g.fallT) { if (t - g.fallT > 2) { reset(); vibe.tap(); } return; }
       if (g.fly || g.grab) return;
@@ -228,17 +244,17 @@ export function jenga(root, back) {
           if (g.back && g.back.li === li && g.back.k === k) g.back = null;
           const d = jgDanger(g.layers, li, k, g.pulls), nS = Math.random() < 0.5 ? 1 : 2, snags = [];
           for (let i = 0; i < nS; i++) snags.push(0.18 + Math.random() * 0.62);
-          g.grab = { li, k, dir: k === 0 ? -1 : 1, x0: x, p: 0, pPrev: 0, danger: d.danger, lethal: d.lethal, snags, hit: [0, 0], bw: G.bw };
+          g.grab = { li, k, dir: k === 0 ? -1 : 1, x0: x, y0: y, fy: y, p: 0, pPrev: 0, danger: d.danger, lethal: d.lethal, snags, hit: [0, 0], bw: G.bw, amp: G.bh * (0.9 + Math.random() * 0.5 + Math.min(0.6, g.pulls * 0.04)), freq: 0.8 + Math.random() * 0.9, ph: Math.random() * TAU, off: false };
           vibe.tap(); tone(520, 0.05, 'triangle', 0.1);
           return;
         }
       }
     });
     // 끌기 · 놓기
-    const pos = (e) => { const r = cv.canvas.getBoundingClientRect(); return e.clientX - r.left; };
+    const pos = (e) => { const r = cv.canvas.getBoundingClientRect(); return e.clientX - r.left; }, posY = (e) => { const r = cv.canvas.getBoundingClientRect(); return e.clientY - r.top; };
     cv.canvas.addEventListener('pointermove', (e) => {
       const gr = g.grab; if (!gr || g.fallT) return;
-      const dx = pos(e) - gr.x0;
+      const dx = pos(e) - gr.x0; gr.fy = posY(e);
       if (gr.dir === 0) { if (Math.abs(dx) > 6) gr.dir = Math.sign(dx); else return; }
       gr.p = Math.max(0, Math.min(1, (dx * gr.dir) / (gr.bw * 1.05)));
     });
@@ -342,7 +358,7 @@ export function balance(root, back) {
   };
   const play = () => {
     const g = { tilt: { x: 0, y: 0 }, sensor: false, finger: { x: 0, y: 0 }, useFinger: false };
-    const reset = (t) => Object.assign(g, { x: 0, y: 0, vx: 0, vy: 0, t0: t, play: 0, cur: 0, phaseT: t, passing: false, dropT: 0, gust: null, nextGust: 3.5, lastT: t });
+    const reset = (t) => Object.assign(g, { x: 0, y: 0, vx: 0, vy: 0, t0: t, play: 0, cur: 0, phaseT: t, passing: false, dropT: 0, gust: null, nextGust: 3.5, lastT: t, lv: 0, drift: null });
     reset(0); g.t0 = null;
     if (location.search.includes('debug')) window._bb = g; // 테스트용 (주소에 ?debug 붙였을 때만)
     const onOri = (e) => { if (e.gamma == null) return; g.sensor = true; g.tilt.x = Math.max(-1, Math.min(1, e.gamma / 28)); g.tilt.y = Math.max(-1, Math.min(1, e.beta / 28)); };
@@ -352,25 +368,27 @@ export function balance(root, back) {
       if (g.t0 === null) reset(t);
       const dt = Math.min(0.05, t - g.lastT); g.lastT = t;
       if (!g.passing && !g.dropT) g.play += dt;
-      const el = g.play, R0 = Math.min(W, H - 160) * 0.42, pr = R0 * Math.max(0.4, 1 - el * 0.02), cx = W / 2, cy = H * 0.52;
+      const el = g.play, R0 = Math.min(W, H - 160) * 0.42, lv = g.lv, pr = R0 * Math.max(0.32, 1 - el * 0.02 - lv * 0.035), cx = W / 2, cy = H * 0.52;
       if (!g.sensor && el > 1.2) g.useFinger = true;
       const tx = g.useFinger ? g.finger.x : g.tilt.x, ty = g.useFinger ? g.finger.y : g.tilt.y;
       // 물리
       if (!g.dropT && !g.passing) {
-        let ax = tx * 460, ay = ty * 460;
-        if (el > g.nextGust && !g.gust) { const a = Math.random() * TAU; g.gust = { a, t: el, f: 320 + el * 10 }; }
-        if (g.gust) { const u = (el - g.gust.t) / 0.9; if (u > 1) { g.gust = null; g.nextGust = el + Math.max(1.8, 4.5 - el * 0.06) + Math.random() * 1.5; } else { ax += Math.cos(g.gust.a) * g.gust.f * Math.sin(u * Math.PI); ay += Math.sin(g.gust.a) * g.gust.f * Math.sin(u * Math.PI); } }
-        g.vx = (g.vx + ax * dt) * 0.986; g.vy = (g.vy + ay * dt) * 0.986; g.x += g.vx * dt; g.y += g.vy * dt;
+        let ax = tx * 460 * (1 + lv * 0.1), ay = ty * 460 * (1 + lv * 0.1);
+        if (g.drift) { g.drift.a += g.drift.w * dt; ax += Math.cos(g.drift.a) * g.drift.f; ay += Math.sin(g.drift.a) * g.drift.f; } // 한 턴 지나면: 계속 미는 바람
+        if (el > g.nextGust && !g.gust) { const a = Math.random() * TAU; g.gust = { a, t: el, f: 320 + el * 10 + lv * 70 }; }
+        if (g.gust) { const u = (el - g.gust.t) / 0.9; if (u > 1) { g.gust = null; g.nextGust = el + Math.max(lv ? 1.1 : 1.8, 4.5 - el * 0.06 - lv * 0.4) + Math.random() * (lv ? 1 : 1.5); } else { ax += Math.cos(g.gust.a) * g.gust.f * Math.sin(u * Math.PI); ay += Math.sin(g.gust.a) * g.gust.f * Math.sin(u * Math.PI); } }
+        const damp = 0.986 + Math.min(0.007, lv * 0.0015); g.vx = (g.vx + ax * dt) * damp; g.vy = (g.vy + ay * dt) * damp; g.x += g.vx * dt; g.y += g.vy * dt;
         if (Math.hypot(g.x, g.y) > pr) { g.dropT = t; g.dropA = Math.atan2(g.y, g.x); vibe.strong(); tone(120, 0.5, 'sawtooth', 0.2); setTimeout(() => tone(70, 0.6, 'sawtooth', 0.2), 200); }
         // 차례
         const ph = t - g.phaseT;
         if (ph > BB_HOLD) { g.passing = true; g.phaseT = t; g.vx = 0; g.vy = 0; g.gust = null; vibe.tap(); tone(880, 0.1, 'triangle', 0.18); }
       } else if (!g.dropT && g.passing) { // 넘기는 중: 늑대 멈춤
         const ph = t - g.phaseT;
-        if (ph > BB_PASS) { g.passing = false; g.phaseT = t; g.cur = (g.cur + 1) % P; g.vx = 0; g.vy = 0; g.nextGust = Math.max(g.nextGust, el + 1.5); tone(660, 0.08, 'triangle', 0.14); vibe.tap(); }
+        if (ph > BB_PASS) { g.passing = false; g.phaseT = t; g.cur = (g.cur + 1) % P; g.vx = 0; g.vy = 0; g.lv = Math.min(10, g.lv + 1); g.drift = { a: Math.random() * TAU, w: (Math.random() < 0.5 ? -1 : 1) * (0.5 + g.lv * 0.08), f: 70 + g.lv * 22 }; g.nextGust = el + (g.lv > 1 ? 0.8 : 1.5); tone(660, 0.08, 'triangle', 0.14); vibe.tap(); }
         else if (Math.floor(ph) !== g.lastCount) { g.lastCount = Math.floor(ph); tone(520, 0.06, 'triangle', 0.1); }
       }
       turnDots(c, W, P, g.cur, 30);
+      if (lv > 0) txt(c, '🔥 Lv.' + (lv + 1), W / 2, 58, 15, lv > 4 ? '#FF5A6E' : '#FFB74D', 800);
       // 접시 (기울기 따라 그림자·하이라이트)
       c.save(); c.translate(cx, cy);
       c.beginPath(); c.ellipse(tx * 12, ty * 12 + 14, pr * 1.04, pr * 1.04, 0, 0, TAU); c.fillStyle = 'rgba(0,0,0,.35)'; c.fill();
@@ -381,6 +399,8 @@ export function balance(root, back) {
       const tl = Math.hypot(tx, ty); if (tl > 0.08) { c.save(); c.rotate(Math.atan2(ty, tx)); c.globalAlpha = Math.min(0.5, tl); c.fillStyle = '#FF7043'; c.beginPath(); c.moveTo(pr * 0.55, 0); c.lineTo(pr * 0.38, -14); c.lineTo(pr * 0.38, 14); c.closePath(); c.fill(); c.restore(); }
       // 바람
       if (g.gust) { const u = (el - g.gust.t) / 0.9; c.save(); c.rotate(g.gust.a); c.globalAlpha = Math.max(0, Math.min(1, Math.sin(u * Math.PI))); for (let i = -1; i <= 1; i++) { c.beginPath(); const yy = i * 26, xx = -pr * 1.1 + u * pr * 0.6; c.moveTo(xx, yy); c.quadraticCurveTo(xx + 30, yy - 12, xx + 60, yy); c.lineWidth = 5; c.strokeStyle = '#4FC3F7'; c.lineCap = 'round'; c.stroke(); } c.restore(); }
+      // 계속 미는 바람 (한 턴 지난 뒤)
+      if (g.drift && !g.dropT) { c.save(); c.rotate(g.drift.a); c.globalAlpha = g.passing ? 0.25 : 0.6; c.fillStyle = '#4FC3F7'; for (const k of [0, 1]) { const xx = -pr - 22 + k * 14; c.beginPath(); c.moveTo(xx + 10, 0); c.lineTo(xx, -9); c.lineTo(xx, 9); c.closePath(); c.fill(); } c.restore(); }
       // 늑대
       const wr = Math.min(36, pr * 0.3);
       if (!g.dropT) yWolf(c, g.x, g.y, wr, Math.min(1, Math.hypot(g.x, g.y) / pr * 1.3), Math.hypot(g.x, g.y) > pr * 0.7 ? -1 : 0, t);

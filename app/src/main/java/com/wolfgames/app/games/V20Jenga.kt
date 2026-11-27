@@ -25,10 +25,11 @@ import kotlin.random.Random
 // ===================== 🧱 늑대 젠가 ===================== (웹 games-v20.js 와 같은 방식)
 // 12층 × 3칸. 블록을 꾹 누르고 바깥으로 끌어서 빼기 (가운데 블록은 처음 끄는 쪽으로).
 // 빨리 끌수록 흔들림 게이지가 참 (위험한 블록일수록 더 빨리). 블록마다 걸리는 곳(삐걱)이 1~2군데 — 거기선 아주 천천히.
+// 2026-11-27: 블록이 위아래로도 출렁이며 나옴 — 손가락 높이도 점선 길을 따라가야 함 (벗어나면 게이지 참).
 // 게이지가 꽉 차면 와르르. 끝까지 빼면 맨 위로 → 다음 사람. 중간에 손 떼면 블록이 다시 들어감 (같은 사람이 다시)
 
 private const val JG_LAYERS = 12
-private const val JG_VSAFE = 1.6f
+private const val JG_VSAFE = 1.35f
 private const val JG_VSNAG = 0.35f
 
 /** 위험도: danger(게이지 차는 배율), lethal(층이 비면 반쯤 빼는 순간 무너짐) — 2026-11-27 한 층 2칸으로 */
@@ -55,9 +56,11 @@ private class JgGeo(val bh: Float, val bw: Float, val baseY: Float, val cx: Floa
 /** 잡고 끄는 중인 블록. dir 0 = 가운데 블록이 아직 방향 안 정함 */
 private class JgGrab(
     val li: Int, val k: Int, var dir: Int, val x0: Float, val danger: Float, val lethal: Boolean,
-    val snags: FloatArray, val bw: Float,
+    val snags: FloatArray, val bw: Float, val y0: Float, val amp: Float, val freq: Float, val ph: Float,
 ) {
-    var p = 0f; var pPrev = 0f; val hit = BooleanArray(2)
+    var p = 0f; var pPrev = 0f; val hit = BooleanArray(2); var fy = y0; var off = false
+    /** 끌 때 블록이 위아래로 움직이는 길 (시작점 0) */
+    fun path(q: Float) = amp * (sin(q * freq * 2f * V20_PI + ph) - sin(ph))
 }
 
 /** 손 떼서 다시 들어가는 블록 */
@@ -127,7 +130,12 @@ private class JengaGame(val players: Int, val vibe: Vibe) {
             stress += over * 0.55f * gr.danger * dt * 1.6f
             if (snag && over > 0f && !gr.hit[si]) { gr.hit[si] = true; stress += 0.12f * gr.danger; creakT = t; Beep.tone(180f, 0.15f, 2, 0.12f); vibe.tap() }
             if (snag && t - creakT > 0.25f && v > 0.05f) { creakT = t; Beep.tone(240f + Random.nextFloat() * 60, 0.06f, 1, 0.06f) }
-            if (v < 0.2f) stress = max(0f, stress - 0.18f * dt)
+            // 위아래: 손가락 높이가 블록 길에서 벗어나면 게이지 참
+            val tol = g.bh * 0.55f; val err = abs((gr.fy - gr.y0) - gr.path(gr.p)); gr.off = err > tol
+            if (gr.off) {
+                stress += min(2.5f, err / tol - 1f + 0.4f) * 0.5f * gr.danger * dt
+                if (t - creakT > 0.3f) { creakT = t; Beep.tone(150f + Random.nextFloat() * 40, 0.06f, 1, 0.07f) }
+            } else if (v < 0.2f) stress = max(0f, stress - 0.18f * dt)
             if (gr.lethal && gr.p > 0.55f) stress = 1f
             if (stress >= 1f) collapse(t, g, gr.li)
             else if (gr.p >= 1f) { // 다 뺐다 → 맨 위로
@@ -142,11 +150,12 @@ private class JengaGame(val players: Int, val vibe: Vibe) {
         // 탑 (게이지만큼 흔들)
         val st = stress; val gb = grab; val fy = fly
         val sway = if (fallT != 0f) 0f else st.pow(1.5f) * 0.07f * sin(t * 14) + (if (snag && gb != null) sin(t * 60) * 0.004f else 0f)
-        c.save(); c.translate(g.cx, g.baseY); c.rotate(sway); c.translate(-g.cx, -g.baseY)
+        val bob = if (fallT != 0f) 0f else st.pow(1.5f) * 4f * sin(t * 23) + (if (gb != null && gb.off) sin(t * 50) * 1.5f else 0f)
+        c.save(); c.translate(g.cx, g.baseY + bob); c.rotate(sway); c.translate(-g.cx, -g.baseY)
         for (li in layers.indices) for (k in 0 until 2) {
             if (layers[li][k] == 0) continue
             val r = g.rect(li, k)
-            if (gb != null && gb.li == li && gb.k == k) { c.blockDraw(r.x + gb.dir * gb.p * g.bw * 1.05f, r.y + (if (snag) sin(t * 70) * 1.2f else 0f), r.w, r.h, li, true); continue }
+            if (gb != null && gb.li == li && gb.k == k) { c.blockDraw(r.x + gb.dir * gb.p * g.bw * 1.05f, r.y + gb.path(gb.p) + (if (snag) sin(t * 70) * 1.2f else 0f), r.w, r.h, li, true); continue }
             if (fy != null && fy.li == li && fy.k == k) continue
             val bk = back
             if (bk != null && bk.li == li && bk.k == k) {
@@ -158,6 +167,17 @@ private class JengaGame(val players: Int, val vibe: Vibe) {
         val topY = g.baseY - layers.size * g.bh
         if (fallT == 0f) c.yWolf(g.cx, topY - g.bh * 1.25f, g.bh * 1.1f, if (st > 0.5f) 0.6f else 0f, if (st > 0.5f) -1 else 1, t)
         c.restore()
+        // 위아래 길 (점선) + 손가락 높이 점
+        if (gb != null && fallT == 0f) {
+            val r = g.rect(gb.li, gb.k); val cy0 = r.y + r.h / 2 + bob; val cxs = r.x + r.w / 2; val L = g.bw * 1.05f
+            c.fillStyle = "rgba(255,215,64,.6)"
+            for (i in 0..16) {
+                val q = gb.p + (1 - gb.p) * i / 16f
+                c.beginPath(); c.arc(cxs + gb.dir * q * L + gb.dir * r.w * 0.55f, cy0 + gb.path(q), 2.2f, 0f, V20_TAU); c.fill()
+            }
+            val fx = cxs + gb.dir * gb.p * L; val fyy = cy0 + (gb.fy - gb.y0)
+            c.beginPath(); c.arc(fx, fyy, 7f, 0f, V20_TAU); c.fillStyle = if (gb.off) "#FF5A6E" else "#69F0AE"; c.fill(); c.lineWidth = 2f; c.strokeStyle = "#fff"; c.stroke()
+        }
         // 삐걱 표시 (지그재그)
         if (gb != null && snag) {
             val r = g.rect(gb.li, gb.k); val x = r.x + r.w / 2 + gb.dir * (gb.p * g.bw * 1.05f + r.w * 0.6f)
@@ -194,7 +214,7 @@ private class JengaGame(val players: Int, val vibe: Vibe) {
             }
             if (u > 0.9f) c.resultCard(w, h, u - 0.9f, "💥 " + s.shotWord, s.ybShotN("${loser + 1}"), "#FF5A6E", h * 0.36f)
             if (u > 2f) c.text(s.playAgain, w / 2, h - 22, 15f, "#9A9AB0", false)
-        } else if (grab == null && fly == null) c.text(s.turnN(cur + 1) + " 👆 ⇄", w / 2, h - 24, min(18f, w / 20f), YB_COLS[cur])
+        } else if (grab == null && fly == null) c.text(s.turnN(cur + 1) + " 👆 ⇄ ↕", w / 2, h - 24, min(18f, w / 20f), YB_COLS[cur])
     }
 
     fun down(x: Float, y: Float, t: Float, w: Float, h: Float) {
@@ -209,17 +229,17 @@ private class JengaGame(val players: Int, val vibe: Vibe) {
                 val bk = back; if (bk != null && bk.li == li && bk.k == k) back = null
                 val d = jgDanger(layers, li, k, pulls); val nS = if (Random.nextFloat() < 0.5f) 1 else 2
                 val snags = FloatArray(nS) { 0.18f + Random.nextFloat() * 0.62f }
-                grab = JgGrab(li, k, if (k == 0) -1 else 1, x, d.danger, d.lethal, snags, g.bw)
+                grab = JgGrab(li, k, if (k == 0) -1 else 1, x, d.danger, d.lethal, snags, g.bw, y, g.bh * (0.9f + Random.nextFloat() * 0.5f + min(0.6f, pulls * 0.04f)), 0.8f + Random.nextFloat() * 0.9f, Random.nextFloat() * 2f * V20_PI)
                 vibe.tap(); Beep.tone(520f, 0.05f, 3, 0.1f)
                 return
             }
         }
     }
 
-    /** 누른 채로 끌기 (가로만 봄) */
-    fun move(x: Float) {
+    /** 누른 채로 끌기 (가로 = 빼기, 세로 = 길 따라가기) */
+    fun move(x: Float, y: Float) {
         val gr = grab ?: return; if (fallT != 0f) return
-        val dx = x - gr.x0
+        val dx = x - gr.x0; gr.fy = y
         if (gr.dir == 0) {
             if (abs(dx) <= 6f) return
             gr.dir = if (dx > 0f) 1 else -1
@@ -246,6 +266,6 @@ fun JengaScreen(onBack: () -> Unit) {
         }
     }) {
         val g = remember { JengaGame(n, vibe) }
-        AnimPtr(g, onDown = { x, y, t, w, h -> g.down(x, y, t, w, h) }, onMove = { x, _, _, _ -> g.move(x) }, onUp = { t -> g.up(t) }) { c, w, h, t -> g.draw(c, w, h, t, s) }
+        AnimPtr(g, onDown = { x, y, t, w, h -> g.down(x, y, t, w, h) }, onMove = { x, y, _, _ -> g.move(x, y) }, onUp = { t -> g.up(t) }) { c, w, h, t -> g.draw(c, w, h, t, s) }
     }
 }

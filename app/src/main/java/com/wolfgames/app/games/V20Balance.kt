@@ -31,6 +31,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 // ===================== ⚖️ 늑대 균형 잡기 (웹 games-v20.js balance 와 같음) =====================
+// 2026-11-27: 한 턴 지날 때마다 Lv 올라감 — 접시 더 작게, 더 미끄럽게, 바람 세고 자주, 계속 미는 바람(빙글 도는 방향).
 // 기울기 센서(없으면 손가락)로 접시를 기울여 늑대를 위에. 한 사람 6초 → "넘겨!" 3초 (늑대 멈춤) → 다음 사람. 갈수록 접시 작아지고 바람 세짐
 
 private const val BB_HOLD = 6f
@@ -71,6 +72,7 @@ fun BalanceScreen(onBack: () -> Unit) {
 
 private class BalanceGame(val P: Int, val vibe: Vibe) {
     class Gust(val a: Float, val t: Float, val f: Float)
+    class Drift(var a: Float, val w: Float, val f: Float)
 
     // 입력
     @Volatile var tiltX = 0f
@@ -84,10 +86,11 @@ private class BalanceGame(val P: Int, val vibe: Vibe) {
     var t0 = 0f; var play = 0f; var cur = 0; var phaseT = 0f; var passing = false; var lastCount = -1
     var dropped = false; var dropT = 0f; var dropA = 0f
     var gust: Gust? = null; var nextGust = 3.5f; var lastT = 0f
+    var lv = 0; var drift: Drift? = null
 
     fun reset(t: Float) {
         x = 0f; y = 0f; vx = 0f; vy = 0f; t0 = t; play = 0f; cur = 0; phaseT = t; passing = false; lastCount = -1
-        dropped = false; dropT = 0f; gust = null; nextGust = 3.5f; lastT = t
+        dropped = false; dropT = 0f; gust = null; nextGust = 3.5f; lastT = t; lv = 0; drift = null
     }
 
     fun finger(px: Float, py: Float, w: Float, h: Float) {
@@ -106,7 +109,7 @@ private class BalanceGame(val P: Int, val vibe: Vibe) {
         if (!passing && !dropped) play += dt
         val el = play
         val r0 = min(W, H - 160) * 0.42f
-        val pr = r0 * max(0.4f, 1 - el * 0.02f)
+        val pr = r0 * max(0.32f, 1 - el * 0.02f - lv * 0.035f)
         val cx = W / 2; val cy = H * 0.52f
         if (!sensor && el > 1.2f) useFinger = true
         val tx = if (useFinger) fingerX else tiltX
@@ -114,15 +117,17 @@ private class BalanceGame(val P: Int, val vibe: Vibe) {
 
         // 물리 (바람은 실제로 버틴 시간 el 기준)
         if (!dropped && !passing) {
-            var ax = tx * 460; var ay = ty * 460
-            if (el > nextGust && gust == null) { gust = Gust(Random.nextFloat() * BB_ANG, el, 320 + el * 10) }
+            var ax = tx * 460 * (1 + lv * 0.1f); var ay = ty * 460 * (1 + lv * 0.1f)
+            val dr = drift
+            if (dr != null) { dr.a += dr.w * dt; ax += cos(dr.a) * dr.f; ay += sin(dr.a) * dr.f } // 한 턴 지나면: 계속 미는 바람
+            if (el > nextGust && gust == null) { gust = Gust(Random.nextFloat() * BB_ANG, el, 320 + el * 10 + lv * 70) }
             val gu = gust
             if (gu != null) {
                 val u = (el - gu.t) / 0.9f
-                if (u > 1) { gust = null; nextGust = el + max(1.8f, 4.5f - el * 0.06f) + Random.nextFloat() * 1.5f }
+                if (u > 1) { gust = null; nextGust = el + max(if (lv > 0) 1.1f else 1.8f, 4.5f - el * 0.06f - lv * 0.4f) + Random.nextFloat() * (if (lv > 0) 1f else 1.5f) }
                 else { val k = sin(u * PI.toFloat()); ax += cos(gu.a) * gu.f * k; ay += sin(gu.a) * gu.f * k }
             }
-            vx = (vx + ax * dt) * 0.986f; vy = (vy + ay * dt) * 0.986f; x += vx * dt; y += vy * dt
+            val damp = 0.986f + min(0.007f, lv * 0.0015f); vx = (vx + ax * dt) * damp; vy = (vy + ay * dt) * damp; x += vx * dt; y += vy * dt
             if (hypot(x, y) > pr) {
                 dropped = true; dropT = t; dropA = atan2(y, x); vibe.strong()
                 Beep.tone(120f, 0.5f, 2, 0.2f); Beep.tone(70f, 0.6f, 2, 0.2f)
@@ -132,10 +137,13 @@ private class BalanceGame(val P: Int, val vibe: Vibe) {
             if (!dropped && ph > BB_HOLD) { passing = true; phaseT = t; vx = 0f; vy = 0f; gust = null; lastCount = -1; vibe.tap(); Beep.tone(880f, 0.1f, 3, 0.18f) }
         } else if (!dropped && passing) { // 넘기는 중: 늑대 멈춤
             val ph = t - phaseT
-            if (ph > BB_PASS) { passing = false; phaseT = t; cur = (cur + 1) % P; vx = 0f; vy = 0f; nextGust = max(nextGust, el + 1.5f); Beep.tone(660f, 0.08f, 3, 0.14f); vibe.tap() }
+            if (ph > BB_PASS) { passing = false; phaseT = t; cur = (cur + 1) % P; vx = 0f; vy = 0f; lv = min(10, lv + 1)
+                drift = Drift(Random.nextFloat() * BB_ANG, (if (Random.nextFloat() < 0.5f) -1f else 1f) * (0.5f + lv * 0.08f), 70f + lv * 22f)
+                nextGust = el + (if (lv > 1) 0.8f else 1.5f); Beep.tone(660f, 0.08f, 3, 0.14f); vibe.tap() }
             else if (ph.toInt() != lastCount) { lastCount = ph.toInt(); Beep.tone(520f, 0.06f, 3, 0.1f) }
         }
         c.turnDots(W, P, cur, 30f)
+        if (lv > 0) c.text("🔥 Lv." + (lv + 1), W / 2, 58f, 15f, if (lv > 4) "#FF5A6E" else "#FFB74D")
 
         // 접시 (기울기 따라 그림자·하이라이트)
         c.save(); c.translate(cx, cy)
@@ -161,6 +169,13 @@ private class BalanceGame(val P: Int, val vibe: Vibe) {
                 c.beginPath(); val yy = i * 26f; val xx = -pr * 1.1f + u * pr * 0.6f
                 c.moveTo(xx, yy); c.quadraticCurveTo(xx + 30, yy - 12, xx + 60, yy); c.lineWidth = 5f; c.strokeStyle = "#4FC3F7"; c.lineCap = "round"; c.stroke()
             }
+            c.restore()
+        }
+        // 계속 미는 바람 (한 턴 지난 뒤)
+        val dw = drift
+        if (dw != null && !dropped) {
+            c.save(); c.rotate(dw.a); c.globalAlpha = if (passing) 0.25f else 0.6f; c.fillStyle = "#4FC3F7"
+            for (k in 0..1) { val xx = -pr - 22 + k * 14; c.beginPath(); c.moveTo(xx + 10, 0f); c.lineTo(xx, -9f); c.lineTo(xx, 9f); c.closePath(); c.fill() }
             c.restore()
         }
         // 늑대
