@@ -12,15 +12,23 @@ for f in sorted(os.listdir(D)):
     lines = open(os.path.join(D, f), encoding='utf-8').read().rstrip('\n').split('\n')
     assert len(lines) == 95, (f, len(lines))
     P.setdefault(reader, {})[target] = lines
+# 중국어·베트남어 화면은 영어 화면과 같은 로마자 사용 (자기 언어 · 이미 로마자인 영어·베트남어는 빼기)
+for r in ('zh', 'vi'):
+    for t, lines in P.get('en', {}).items():
+        if t != r: P.setdefault(r, {})[t] = lines
 open('web/pron.js', 'w', encoding='utf-8').write('// 자동 생성: tools/gen_pron.py — 회화 발음 표기 PRON[읽는 사람 언어][현지어] = 문장별 발음\nexport const PRON = ' + json.dumps(P, ensure_ascii=False, indent=0) + ';\n')
 kq = lambda v: json.dumps(v, ensure_ascii=False).replace('$', '\\$')
 out = ['package com.wolfgames.app.i18n', '', '// 자동 생성: tools/gen_pron.py — 회화 발음 표기 (읽는 사람 언어 → 현지어 → 문장별 발음)', 'object Pron {']
+names = {}  # 같은 목록(중국어·베트남어 화면 = 영어 화면 로마자)은 한 번만
 for r, tg in P.items():
     for t, lines in tg.items():
-        out.append(f'    private val {r}_{t} = listOf(' + ', '.join(kq(x) for x in lines) + ')')
+        key = id(lines)
+        if key not in names:
+            names[key] = f'{r}_{t}'
+            out.append(f'    private val {r}_{t} by lazy {{ listOf(' + ', '.join(kq(x) for x in lines) + ') }')
 out.append('    fun of(reader: String, target: String): List<String>? = when ("$reader-$target") {')
 for r, tg in P.items():
-    for t in tg: out.append(f'        "{r}-{t}" -> {r}_{t}')
+    for t, lines in tg.items(): out.append(f'        "{r}-{t}" -> {names[id(lines)]}')
 out.append('        else -> null')
 out.append('    }')
 out.append('}')
