@@ -6,6 +6,9 @@ mkdir -p out
 adb install -r app/build/outputs/apk/debug/app-debug.apk >/dev/null
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
 adb shell cmd window set-ignore-orientation-request true   # 큰 화면처럼: 앱이 세로 고정을 요청해도 무시
+# 런처(작업 표시줄 안내창 · '응답 없음' 창)가 화면을 가리지 않게 끔
+adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher >/dev/null 2>&1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
 SCREENS="Home DiceMenu RollDice ShutBox FiveDice D789 CardMenu UpDown HoChiMinh FingerMenu Finger WolfMenu LuckMenu BattleMenu DiceDuel QuickMenu Reaction ColorReact Stopwatch Bomb Croc Ladder Roulette Race Pirate Arrow Four Calc Fx Language Changelog Tug Slap Beer Coin Kings Qr Plinko Ttt Gomoku Hotel NumberBomb Balloon Tower Simon WireCut Curling Sizes CalcSettle Phrase Settle Yabawi Share Slot Jenga Memory Balance NumMatch"
 for MODE in land port; do
   if [ $MODE = land ]; then adb shell wm size 2184x1968; else adb shell wm size 1968x2184; fi
@@ -16,6 +19,7 @@ for MODE in land port; do
   for S in $SCREENS; do
     adb shell am force-stop $PKG
     adb shell am start -n $PKG/com.wolfgames.app.MainActivity --es screen "$S" --ez autostart false >/dev/null; sleep 3.5
+    adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
     adb exec-out screencap -p > out/${MODE}_${S}.png
     adb shell am force-stop $PKG
     adb shell am start -n $PKG/com.wolfgames.app.MainActivity --es screen "$S" --ez autostart true >/dev/null; sleep 3.5
