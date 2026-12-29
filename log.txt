@@ -1,0 +1,2 @@
+land: Override size: 2184x1968 Override density: 420
+port: Override size: 1968x2184 Override density: 420
