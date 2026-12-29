@@ -14,6 +14,8 @@ android {
         targetSdk = 35
         versionCode = 21
         versionName = "2.3-beta"
+        // 폴드 화면 점검용 빌드(-PfoldTest)만 방향 고정을 풀어서 가로 화면을 꽉 채운 모습을 찍음
+        manifestPlaceholders["screenOrientation"] = if (project.hasProperty("foldTest")) "unspecified" else "portrait"
     }
 
     // 고정 서명키: 새 버전을 설치할 때 기존 앱을 지우지 않고 바로 업데이트됨

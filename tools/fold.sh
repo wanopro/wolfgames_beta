@@ -5,11 +5,6 @@ PKG=$(grep -oP 'applicationId = "\K[^"]+' app/build.gradle.kts)
 mkdir -p out
 adb install -r app/build/outputs/apk/debug/app-debug.apk >/dev/null
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
-adb shell cmd window set-ignore-orientation-request true   # 큰 화면처럼: 앱이 세로 고정을 요청해도 무시
-# 삼성 '앱 화면 비율 → 전체 화면'처럼: 사용자 설정으로 전체 화면 (세로 고정 무시하고 가로 화면을 꽉 채움)
-adb shell device_config put window_manager enable_app_compat_aspect_ratio_user_settings true
-adb shell device_config put window_manager enable_app_compat_user_aspect_ratio_fullscreen true
-adb shell pm set-user-min-aspect-ratio --user 0 $PKG 6 || echo "aspect override failed" >> out/log.txt
 # 런처(작업 표시줄 안내창 · '응답 없음' 창)가 화면을 가리지 않게 끔
 adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher >/dev/null 2>&1
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
