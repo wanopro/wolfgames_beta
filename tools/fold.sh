@@ -20,9 +20,10 @@ for MODE in land port; do
     adb shell am start -n $PKG/com.wolfgames.app.MainActivity --es screen "$S" --ez autostart false >/dev/null; sleep 3.5
     adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
     adb exec-out screencap -p > out/${MODE}_${S}.png
-    adb shell am force-stop $PKG
-    adb shell am start -n $PKG/com.wolfgames.app.MainActivity --es screen "$S" --ez autostart true >/dev/null; sleep 3.5
-    adb exec-out screencap -p > out/${MODE}_${S}_go.png
+    # 게임 시작 버튼이 있으면 눌러서 게임 화면도 찍음
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    bd=$(adb shell cat /sdcard/ui.xml | grep -o 'text="게임 시작"[^>]*bounds="[^"]*"' | head -1 | grep -o '[0-9]\+' | tail -4)
+    if [ -n "$bd" ]; then set -- $bd; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); sleep 2.5; adb exec-out screencap -p > out/${MODE}_${S}_go.png; fi
     adb shell pidof $PKG >/dev/null || echo "CRASH $MODE $S" >> out/log.txt
   done
 done
